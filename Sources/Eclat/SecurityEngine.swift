@@ -219,11 +219,11 @@ enum AVScan {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
         p.arguments = ["--recursive", "--infected", folder.path]
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out; p.standardError = err
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice  // stderr jeté : un flux plein ne bloque pas le scan
         do { try p.run() } catch { return Result(error: "Lancement impossible : \(error.localizedDescription)") }
         let data = out.fileHandleForReading.readDataToEndOfFile()
-        _ = err.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         let text = String(decoding: data, as: UTF8.self)
         var r = Result()
@@ -231,8 +231,10 @@ enum AVScan {
             if line.hasSuffix(" FOUND") { r.infected.append(String(line.dropLast(6))) }
             if line.hasPrefix("Scanned files:") { r.scanned = Int(line.dropFirst("Scanned files:".count).trimmingCharacters(in: .whitespaces)) ?? 0 }
         }
-        // Code de sortie ClamAV : 0 propre, 1 menace trouvée, 2 erreur.
-        if p.terminationStatus == 2 { r.error = "Le scan a échoué (dossier illisible ou base absente). Lance freshclam puis réessaie." }
+        // Code de sortie ClamAV : 0 propre, 1 menace trouvée, 2 erreur. Tué par un signal : pas de résultat propre.
+        let failed = "Le scan a échoué (dossier illisible ou base absente). Lance freshclam puis réessaie."
+        if p.terminationReason != .exit { r.error = failed }
+        else if p.terminationStatus != 0 && p.terminationStatus != 1 { r.error = failed }
         return r
     }
 }

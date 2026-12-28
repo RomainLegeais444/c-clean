@@ -224,7 +224,7 @@ struct SecurityView: View {
                                     }
                                 }
                                 if AVScan.binary == nil {
-                                    Text("ClamAV n'est pas installé, donc aucun scan antivirus n'est fait. Installe-le dans le Terminal : brew install clamav, puis freshclam pour télécharger les signatures.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                    Text("ClamAV n'est pas installé, donc aucun scan antivirus n'est fait. Dans le Terminal, lance : brew install clamav ; puis cp $(brew --prefix)/etc/clamav/freshclam.conf.sample $(brew --prefix)/etc/clamav/freshclam.conf ; puis sed -i '' '/^Example/d' $(brew --prefix)/etc/clamav/freshclam.conf ; puis freshclam.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                 } else {
                                     Text("Cherche les logiciels malveillants connus dans le dossier Téléchargements. Ce n'est pas une protection en continu.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                 }

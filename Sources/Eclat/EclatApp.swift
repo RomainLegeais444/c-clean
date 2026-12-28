@@ -218,7 +218,7 @@ struct DashboardView: View {
     private func diagnose() async {
         advising = true
         advice = ""
-        let prompt = "État de ce Mac :\n\(store.summary())\n\nDonne un plan d'action de 3 à 5 étapes numérotées, classées du plus gros gain au plus petit. Pour chaque étape : l'action, le gain attendu, et l'écran d'Éclat à ouvrir (Nettoyage, Gros fichiers, Doublons, Projets de dev, Applications, Démarrage, Sécurité). Termine par une phrase sur l'état général."
+        let prompt = "État de ce Mac :\n\(store.summary())\n\nDonne un plan d'action de 3 à 5 étapes numérotées, classées du plus gros gain au plus petit. Pour chaque étape : l'action, le gain attendu, et l'écran de C Clean à ouvrir (Nettoyage, Gros fichiers, Doublons, Projets de dev, Applications, Démarrage, Sécurité). Termine par une phrase sur l'état général."
         _ = await store.ai.ask(prompt) { advice = $0 }
         advising = false
     }

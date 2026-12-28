@@ -379,7 +379,7 @@ final class Store: ObservableObject {
         }
         if dev.scanned { l.append("Dépendances et builds de projets : \(FS.fmt(dev.total)) dans \(dev.items.count) dossiers.") }
         if dup.scanned { l.append("Doublons : \(FS.fmt(dup.wasted)) récupérables.") }
-        if !fullDisk { l.append("L'accès complet au disque n'est pas accordé à Éclat : certaines zones ne sont pas visibles.") }
+        if !fullDisk { l.append("L'accès complet au disque n'est pas accordé à C Clean : certaines zones ne sont pas visibles.") }
         return l.joined(separator: "\n")
     }
 }
