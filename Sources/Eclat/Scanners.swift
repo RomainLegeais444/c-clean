@@ -25,15 +25,23 @@ enum BigFileScanner {
         var out: [BigFile] = []
         var seen = 0
         let lib = FS.h("Library").path, trash = FS.h(".Trash").path
+        let managed = [FS.h(".local/share/claude").path, FS.h(".cache/codex-runtimes").path]
         for case let u as URL in e {
             if cancel.cancelled { break }
             seen += 1
             if seen % 5000 == 0 { progress(seen) }
             guard let v = try? u.resourceValues(forKeys: Set(keys)), v.isSymbolicLink != true else { continue }
+            // Dossiers gérés par des outils (programme de Claude Code, runtimes Codex) : les supprimer casse l'outil.
+            if managed.contains(where: { u.path == $0 || u.path.hasPrefix($0 + "/") }) {
+                if v.isDirectory == true { e.skipDescendants() }
+                continue
+            }
             if v.isDirectory == true {
                 if u.path == trash || (!includeLibrary && u.path == lib) { e.skipDescendants(); continue }
                 if Remover.isProtectedLibrary(u) { e.skipDescendants(); continue }
                 if v.isPackage == true {
+                    // Une appli (.app) n'est jamais proposée ici : ses composants cassent le logiciel s'ils disparaissent. Les applis se gèrent dans Applications.
+                    if u.pathExtension.lowercased() == "app" { e.skipDescendants(); continue }
                     let s = FS.size(u)
                     if s >= minSize { out.append(BigFile(url: u, size: s, modified: v.contentModificationDate)) }
                 }
