@@ -260,7 +260,8 @@ struct MonitorView: View {
                                     Text(String(format: "%.1f %%", p.cpu)).monospacedDigit().frame(width: 70, alignment: .trailing)
                                     Text(FS.fmtMem(p.mem)).monospacedDigit().foregroundStyle(.secondary).frame(width: 90, alignment: .trailing)
                                     Button("Quitter") { NSRunningApplication(processIdentifier: p.id)?.terminate() }
-                                        .disabled(NSRunningApplication(processIdentifier: p.id)?.activationPolicy != .regular)
+                                        .disabled(NSRunningApplication(processIdentifier: p.id)?.activationPolicy != .regular || p.name.lowercased().contains("claude"))
+                                        .help(p.name.lowercased().contains("claude") ? "Claude : ferme-le toi-même pour ne rien perdre" : "Quitter ce programme")
                                 }
                                 Divider()
                             }

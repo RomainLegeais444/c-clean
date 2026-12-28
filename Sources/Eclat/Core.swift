@@ -150,6 +150,8 @@ final class Journal: ObservableObject {
 
     func add(_ new: [JournalEntry]) {
         guard !new.isEmpty else { return }
+        // L'autotest n'écrit pas dans le vrai journal de Romain.
+        guard !CommandLine.arguments.contains("--selftest") else { return }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         let lines = new.compactMap { try? enc.encode($0) }.compactMap { String(data: $0, encoding: .utf8) }.joined(separator: "\n") + "\n"
@@ -196,6 +198,9 @@ enum Remover {
         if isProtectedLibrary(url) { return false }
         let p = url.standardizedFileURL.path
         let home = FS.home.standardizedFileURL.path
+        // Outils qui vivent dans le dossier personnel : Claude Code, Codex (historique, mémoire, programmes).
+        let toolDirs = [".claude", ".codex", ".local/share/claude", ".cache/codex-runtimes"].map { home + "/" + $0 }
+        if toolDirs.contains(where: { p == $0 || p.hasPrefix($0 + "/") }) { return false }
         if p.hasPrefix(home + "/") {
             let depth = p.dropFirst(home.count + 1).split(separator: "/").count
             return depth >= 2
