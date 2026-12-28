@@ -176,7 +176,7 @@ struct FullDiskBanner: View {
                     Image(systemName: "lock.open.trianglebadge.exclamationmark").font(.title2).foregroundStyle(Theme.warn)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Accès complet au disque non accordé").font(.headline)
-                        Text("Sans lui, la corbeille, Safari, Mail et les sauvegardes iPhone restent invisibles. Ajoute Éclat dans la liste, puis relance l'appli.")
+                        Text("Sans lui, la corbeille, Safari, Mail et les sauvegardes iPhone restent invisibles. Ajoute C Clean dans la liste, puis relance l'appli.")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()

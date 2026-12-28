@@ -6,7 +6,7 @@ struct EclatApp: App {
     @StateObject private var store = Store.shared
 
     var body: some Scene {
-        Window("Éclat", id: "main") {
+        Window("C Clean", id: "main") {
             RootView()
                 .frame(minWidth: 980, minHeight: 640)
                 .tint(Theme.accent)
@@ -37,13 +37,13 @@ struct MenuPanel: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Éclat").font(.headline)
+            Text("C Clean").font(.headline)
             meter("Processeur", stats.cpu, "\(Int(stats.cpu * 100)) %")
             meter("Mémoire", stats.memRatio, "\(FS.fmtMem(stats.memUsed)) sur \(FS.fmtMem(stats.memTotal))")
             meter("Disque", stats.diskUsedRatio, "\(FS.fmt(stats.diskFree)) libres")
             Divider()
             HStack {
-                Button("Ouvrir Éclat") { open(.dashboard) }
+                Button("Ouvrir C Clean") { open(.dashboard) }
                 Button("Nettoyer") { open(.clean) }
                 Spacer()
                 Button("Quitter") { NSApp.terminate(nil) }
@@ -97,6 +97,16 @@ struct RootView: View {
             case .journal: JournalView()
             }
         }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await store.fullScan() } } label: {
+                    Label(store.fullScanRunning ? "Analyse en cours" : "Analyse complète", systemImage: "sparkle.magnifyingglass")
+                }
+                .disabled(store.fullScanRunning)
+                .help("Lance l'analyse de tout le Mac, en lecture seule")
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: store.section)
     }
 }
 

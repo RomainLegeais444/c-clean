@@ -1,9 +1,9 @@
 #!/bin/bash
-# Compile Éclat et assemble l'application dans ./Eclat.app
+# Compile C Clean et assemble l'application dans "./C Clean.app"
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release
-APP="Eclat.app"
+APP="C Clean.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Eclat" "$APP/Contents/MacOS/Eclat"
@@ -13,8 +13,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Éclat</string>
-    <key>CFBundleDisplayName</key><string>Éclat</string>
+    <key>CFBundleName</key><string>C Clean</string>
+    <key>CFBundleDisplayName</key><string>C Clean</string>
     <key>CFBundleIdentifier</key><string>studio.liberum.eclat</string>
     <key>CFBundleExecutable</key><string>Eclat</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -26,7 +26,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>Éclat demande ton mot de passe administrateur pour les tâches de maintenance que tu lances.</string>
+    <key>NSAppleEventsUsageDescription</key><string>C Clean demande ton mot de passe administrateur pour les tâches de maintenance que tu lances.</string>
 </dict>
 </plist>
 PLIST

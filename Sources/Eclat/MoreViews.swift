@@ -165,6 +165,20 @@ struct StartupView: View {
 
 struct SecurityView: View {
     @ObservedObject var vm: SecurityVM
+    @State private var avBusy = false
+    @State private var avMessage = ""
+
+    private func runAV() {
+        avBusy = true; avMessage = "Analyse de Téléchargements en cours"
+        let folder = FS.h("Downloads")
+        Task {
+            let r = await Task.detached { AVScan.scan(folder: folder) }.value
+            avBusy = false
+            if let e = r.error { avMessage = e }
+            else if r.infected.isEmpty { avMessage = "\(r.scanned) fichier(s) analysé(s), aucun logiciel malveillant connu trouvé." }
+            else { avMessage = "Attention, \(r.infected.count) menace(s) : " + r.infected.prefix(5).joined(separator: " ; ") + ". Rien n'est supprimé, à traiter à la main." }
+        }
+    }
 
     var body: some View {
         Page(title: "Sécurité", subtitle: "Les protections de macOS, vérifiées une à une. Chaque point renvoie au bon réglage.") {
@@ -198,6 +212,23 @@ struct SecurityView: View {
                                     Spacer()
                                     if c.status != .ok, let p = c.pane { Button("Ouvrir le réglage") { openSettings(p) } }
                                 }
+                            }
+                        }
+                        Card {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Antivirus à la demande").font(.headline)
+                                    Spacer()
+                                    if AVScan.binary != nil {
+                                        Button(avBusy ? "Analyse en cours" : "Analyser Téléchargements") { runAV() }.disabled(avBusy)
+                                    }
+                                }
+                                if AVScan.binary == nil {
+                                    Text("ClamAV n'est pas installé, donc aucun scan antivirus n'est fait. Installe-le dans le Terminal : brew install clamav, puis freshclam pour télécharger les signatures.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                } else {
+                                    Text("Cherche les logiciels malveillants connus dans le dossier Téléchargements. Ce n'est pas une protection en continu.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                }
+                                if !avMessage.isEmpty { Text(avMessage).font(.callout).fixedSize(horizontal: false, vertical: true) }
                             }
                         }
                         Card {
@@ -357,7 +388,7 @@ struct JournalView: View {
     @ObservedObject var journal = Journal.shared
 
     var body: some View {
-        Page(title: "Journal", subtitle: "Tout ce qu'Éclat a supprimé ou mis à la corbeille. \(FS.fmt(journal.totalFreed)) libérés depuis l'installation.") { EmptyView() } content: {
+        Page(title: "Journal", subtitle: "Tout ce que C Clean a supprimé ou mis à la corbeille. \(FS.fmt(journal.totalFreed)) libérés depuis l'installation.") { EmptyView() } content: {
             if journal.entries.isEmpty { EmptyHint(icon: "list.bullet.rectangle", title: "Aucune opération", text: "Chaque suppression sera notée ici, avec sa date et son chemin.") }
             else {
                 List(journal.entries.reversed()) { e in

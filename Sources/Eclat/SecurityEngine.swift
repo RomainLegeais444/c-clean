@@ -199,3 +199,44 @@ enum SignatureEngine {
         return out.compactMap { $0 }.sorted { (!$0.accepted ? 0 : 1, $0.url.lastPathComponent) < (!$1.accepted ? 0 : 1, $1.url.lastPathComponent) }
     }
 }
+
+// MARK: - Antivirus à la demande (ClamAV, open source, gratuit)
+
+/// Scan à la demande avec ClamAV. Ne protège pas en continu : il ne voit que les fichiers qu'on lui donne
+/// et les signatures de sa base (mise à jour à la main avec freshclam).
+enum AVScan {
+    static let candidates = ["/opt/homebrew/bin/clamscan", "/usr/local/bin/clamscan"]
+    static var binary: String? { candidates.first { FileManager.default.isExecutableFile(atPath: $0) } }
+
+    struct Result {
+        var scanned = 0
+        var infected: [String] = []
+        var error: String?
+    }
+
+    static func scan(folder: URL) -> Result {
+        guard let bin = binary else { return Result(error: "ClamAV n'est pas installé.") }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: bin)
+        p.arguments = ["--recursive", "--infected", folder.path]
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out; p.standardError = err
+        do { try p.run() } catch { return Result(error: "Lancement impossible : \(error.localizedDescription)") }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        _ = err.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self)
+        var r = Result()
+        for line in text.split(separator: "\n") {
+            if line.hasSuffix(" FOUND") { r.infected.append(String(line.dropLast(6))) }
+            if line.hasPrefix("Scanned files:") { r.scanned = Int(line.dropFirst("Scanned files:".count).trimmingCharacters(in: .whitespaces)) ?? 0 }
+        }
+        // Code de sortie ClamAV : 0 propre, 1 menace trouvée, 2 erreur.
+        if p.terminationStatus == 2 { r.error = "Le scan a échoué (dossier illisible ou base absente). Lance freshclam puis réessaie." }
+        return r
+    }
+}
+
+private extension AVScan.Result {
+    init(error: String) { self.init(); self.error = error }
+}
