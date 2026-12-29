@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="docs/icone.png" width="128" alt="Éclat icon">
+  <img src="docs/icone.png" width="128" alt="C Clean icon">
 </p>
 
-<h1 align="center">Éclat</h1>
+<h1 align="center">C Clean</h1>
 
 <p align="center">
   Clean, sort and protect your Mac. Free, open source, with an AI assistant that runs on your machine.
 </p>
 
 <p align="center">
-  <img src="docs/demo-eclat.gif" width="800" alt="Éclat demo">
+  <img src="docs/demo-eclat.gif" width="800" alt="C Clean demo">
 </p>
 
 <p align="center"><a href="docs/demo-eclat.mp4">Product video (22 s, MP4)</a> · <a href="README.fr.md">Version française</a></p>
@@ -18,7 +18,7 @@
 
 ## Why
 
-Mac cleaners are often paid, sold by subscription, and sometimes delete more than you would like. Éclat does the same groundwork with no account and no subscription. It shows you everything it found, then waits for your decision. The AI assistant uses Apple's on-device model, which runs on your Mac: no file, no path, no data is sent online.
+Mac cleaners are often paid, sold by subscription, and sometimes delete more than you would like. C Clean does the same groundwork with no account and no subscription. It shows you everything it found, then waits for your decision. The AI assistant uses Apple's on-device model, which runs on your Mac: no file, no path, no data is sent online.
 
 ## Features
 
@@ -33,12 +33,12 @@ Mac cleaners are often paid, sold by subscription, and sometimes delete more tha
 | **Dev projects** | `node_modules`, `.build`, `target`, `Pods` and Python environments of projects untouched for 30 days. |
 | **Applications** | Uninstall with every leftover in the Library, and find leftovers of apps already deleted. |
 | **Startup** | Agents and services launched automatically, with their publisher checked by code signature. |
-| **Security** | FileVault, firewall, Gatekeeper, SIP, screen lock, automatic login, guest account, open sharing services, updates, XProtect, signature of installed apps. Score out of 100 and a link to the right setting. |
+| **Security** | FileVault, firewall, Gatekeeper, SIP, screen lock, automatic login, guest account, open sharing services, updates, XProtect, signature of installed apps. Score out of 100 and a link to the right setting. On-demand antivirus scan of the Downloads folder with ClamAV, installed separately. |
 | **Monitor** | Live CPU, memory, disk, battery and the hungriest processes. Also in the menu bar. |
 | **Maintenance** | DNS cache, inactive memory, Spotlight index, "Open With" menu, Finder previews, Finder and Dock restart. |
 | **Log** | Every deletion recorded with its date, path and size. |
 
-## Éclat's safety rules
+## C Clean's safety rules
 
 1. Nothing is deleted without a visible list and your confirmation.
 2. Only what regenerates (caches, logs, build products) is deleted for good. Everything else goes to the Trash, so it can be recovered.
@@ -57,13 +57,26 @@ Mac cleaners are often paid, sold by subscription, and sometimes delete more tha
 
 ### Download
 
-Get `Eclat.app.zip` from the [Releases](../../releases) page, unzip it and drag `Eclat.app` to Applications.
+Get `C-Clean.zip` from the [Releases](../../releases) page, unzip it and drag `C Clean.app` to Applications.
 
-The app is not notarized by Apple, so macOS blocks it on first launch. To allow it, right-click the app and choose "Open", or run:
+The app is not notarized by Apple, so macOS blocks it on first launch. To allow it, try to open it once, then go to System Settings, Privacy & Security, and click "Open Anyway". Or run:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Eclat.app
+xattr -dr com.apple.quarantine "/Applications/C Clean.app"
 ```
+
+### Antivirus (optional)
+
+C Clean uses [ClamAV](https://www.clamav.net), free and open source, to look for known malware in your Downloads folder. This is an on-demand scan, not real-time protection. It reports, it never deletes. Files over 100 MB are not checked, and the app tells you how many. To install it with [Homebrew](https://brew.sh):
+
+```bash
+brew install clamav
+cp "$(brew --prefix)/etc/clamav/freshclam.conf.sample" "$(brew --prefix)/etc/clamav/freshclam.conf"
+sed -i '' '/^Example/d' "$(brew --prefix)/etc/clamav/freshclam.conf"
+freshclam
+```
+
+Run `freshclam` again from time to time: the app shows the date of the signatures and warns you after 7 days.
 
 ### Build from source
 
@@ -73,7 +86,7 @@ You need Xcode 26 or its command line tools.
 git clone https://github.com/RomainLegeais444/eclat.git
 cd eclat
 ./build.sh
-open Eclat.app
+open "C Clean.app"
 ```
 
 Tests:
@@ -92,7 +105,7 @@ swift test
 | `AIService.swift` | On-device AI assistant (FoundationModels framework) |
 | `ViewModels.swift` and the `*Views.swift` files | SwiftUI interface |
 
-No external dependency: Apple frameworks only.
+No external dependency: Apple frameworks only. ClamAV is optional and is not bundled.
 
 ## Contributing
 
@@ -100,7 +113,7 @@ Bug reports and ideas are welcome in Issues. One rule for any contribution: ever
 
 ## Disclaimer
 
-Éclat is provided as is, without warranty (see the licence). Keep a Time Machine backup up to date, as with any cleaning tool. Éclat is an independent project, not affiliated with MacPaw or CleanMyMac.
+C Clean is provided as is, without warranty (see the licence). Keep a Time Machine backup up to date, as with any cleaning tool. C Clean is an independent project, not affiliated with MacPaw or CleanMyMac.
 
 ## Licence
 

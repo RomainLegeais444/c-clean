@@ -300,7 +300,7 @@ final class SecurityVM: ObservableObject {
     private var updatesCheckedAt: Date?
 
     /// Relit les réglages de sécurité sans relancer la recherche de mises à jour (lente), sauf si elle date de plus de 30 minutes.
-    /// Appelée quand Éclat revient au premier plan, par exemple au retour de Réglages Système.
+    /// Appelée quand C Clean revient au premier plan, par exemple au retour de Réglages Système.
     func refreshChecks() async {
         guard scanned, !scanning else { return }
         let fresh = await Task.detached { SecurityEngine.checks() }.value
@@ -387,7 +387,7 @@ final class Store: ObservableObject {
            let s = Section.allCases.first(where: { String(describing: $0) == a[i + 1] }) { section = s }
         // Analyse complète dès l'ouverture (lecture seule) : Eclat --scan
         if a.contains("--scan") { Task { await self.fullScan() } }
-        // Retour dans Éclat (depuis Réglages Système, le Finder…) : les réglages et l'espace disque ont pu changer.
+        // Retour dans C Clean (depuis Réglages Système, le Finder…) : les réglages et l'espace disque ont pu changer.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.appBecameActive() }
         }
