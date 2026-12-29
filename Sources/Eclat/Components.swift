@@ -1,14 +1,21 @@
 import SwiftUI
 import AppKit
 
+/// Couleurs du système : elles suivent le réglage d'accentuation et le mode clair ou sombre de l'utilisateur.
 enum Theme {
-    static let accent = Color(red: 0.16, green: 0.72, blue: 0.56)
-    static let warn = Color(red: 0.95, green: 0.62, blue: 0.14)
-    static let bad = Color(red: 0.90, green: 0.30, blue: 0.28)
+    static let accent = Color.accentColor
+    static let good = Color.green
+    static let warn = Color.orange
+    static let bad = Color.red
     static func color(_ s: SecStatus) -> Color {
-        switch s { case .ok: return accent; case .warn: return warn; case .bad: return bad; case .unknown: return .secondary }
+        switch s { case .ok: return good; case .warn: return warn; case .bad: return bad; case .unknown: return .secondary }
     }
+    static func score(_ n: Int) -> Color { n >= 85 ? good : n >= 60 ? warn : bad }
+    static func load(_ r: Double) -> Color { r > 0.9 ? bad : r > 0.75 ? warn : accent }
 }
+
+/// « 1 point », « 2 points » : évite les « (s) » à l'écran.
+func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n > 1 ? many : one)" }
 
 struct Card<Content: View>: View {
     var padding: CGFloat = 16
@@ -17,11 +24,11 @@ struct Card<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.07)))
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
+/// Écran standard : titre dans la barre de la fenêtre, actions dans la barre d'outils, phrase d'aide en tête.
 struct Page<Trailing: View, Content: View>: View {
     let title: String
     let subtitle: String
@@ -29,20 +36,21 @@ struct Page<Trailing: View, Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 24, weight: .semibold))
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer(minLength: 12)
-                trailing
+            if !subtitle.isEmpty {
+                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
             }
-            .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 14)
-            Divider()
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        // Minimum à 0 : sinon la hauteur du texte replié dépasse la fenêtre et tout glisse sous la barre d'outils.
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .navigationTitle(title)
+        .toolbar {
+            if Trailing.self != EmptyView.self {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItemGroup(placement: .primaryAction) { trailing.labelStyle(.titleAndIcon) }
+            }
+        }
     }
 }
 
@@ -80,12 +88,17 @@ struct EmptyHint: View {
     let icon: String
     let title: String
     let text: String
+    var action: String = ""
+    var run: () -> Void = {}
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 38, weight: .light)).foregroundStyle(Theme.accent)
-            Text(title).font(.title3.weight(.medium))
-            Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(30)
+        ContentUnavailableView {
+            Label(title, systemImage: icon)
+        } description: {
+            Text(text).frame(maxWidth: 440)
+        } actions: {
+            if !action.isEmpty { Button(action, action: run).buttonStyle(.borderedProminent).controlSize(.large) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -167,23 +180,27 @@ struct ActionBar<Content: View>: View {
     }
 }
 
+/// Avertissement d'accès au disque. `inForm` : dans une liste groupée, qui dessine déjà son propre cadre.
 struct FullDiskBanner: View {
     @ObservedObject var store = Store.shared
+    var inForm = false
     var body: some View {
         if !store.fullDisk {
-            Card(padding: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "lock.open.trianglebadge.exclamationmark").font(.title2).foregroundStyle(Theme.warn)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Accès complet au disque non accordé").font(.headline)
-                        Text("Sans lui, la corbeille, Safari, Mail et les sauvegardes iPhone restent invisibles. Ajoute C Clean dans la liste, puis relance l'appli.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer()
-                    Button("Ouvrir le réglage") { openSettings(Pane.fullDisk) }
-                    Button("Revérifier") { store.fullDisk = FS.hasFullDiskAccess }
-                }
+            if inForm { SwiftUI.Section { content } } else { Card(padding: 12) { content } }
+        }
+    }
+
+    private var content: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "lock.open.trianglebadge.exclamationmark").font(.title2).foregroundStyle(Theme.warn)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Accès complet au disque non accordé").font(.headline)
+                Text("Sans lui, la corbeille, Safari, Mail et les sauvegardes iPhone restent invisibles. Ajoute C Clean dans la liste, puis relance l'appli.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Spacer()
+            Button("Ouvrir le réglage") { openSettings(Pane.fullDisk) }
+            Button("Revérifier") { store.fullDisk = FS.hasFullDiskAccess }
         }
     }
 }

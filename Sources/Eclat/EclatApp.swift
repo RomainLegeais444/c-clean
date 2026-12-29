@@ -9,7 +9,6 @@ struct EclatApp: App {
         Window("C Clean", id: "main") {
             RootView()
                 .frame(minWidth: 980, minHeight: 640)
-                .tint(Theme.accent)
         }
         .defaultSize(width: 1120, height: 740)
 
@@ -60,13 +59,14 @@ struct MenuPanel: View {
     private func meter(_ name: String, _ ratio: Double, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack { Text(name); Spacer(); Text(value).foregroundStyle(.secondary).monospacedDigit() }.font(.callout)
-            SizeBar(ratio: ratio, color: ratio > 0.9 ? Theme.bad : ratio > 0.75 ? Theme.warn : Theme.accent)
+            SizeBar(ratio: ratio, color: Theme.load(ratio))
         }
     }
 }
 
 struct RootView: View {
     @ObservedObject var store = Store.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         NavigationSplitView {
             List(selection: Binding(get: { store.section }, set: { if let s = $0 { store.section = s } })) {
@@ -100,13 +100,14 @@ struct RootView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await store.fullScan() } } label: {
-                    Label(store.fullScanRunning ? "Analyse en cours" : "Analyse complète", systemImage: "sparkle.magnifyingglass")
+                    let label = Label(store.fullScanRunning ? "Analyse en cours" : "Analyse complète", systemImage: "sparkle.magnifyingglass")
+                    if store.section == .dashboard { label.labelStyle(.titleAndIcon) } else { label }
                 }
                 .disabled(store.fullScanRunning)
-                .help("Lance l'analyse de tout le Mac, en lecture seule")
+                .help("Lance l'analyse complète du Mac, en lecture seule")
             }
         }
-        .animation(.easeOut(duration: 0.18), value: store.section)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.section)
     }
 }
 
@@ -123,10 +124,7 @@ struct DashboardView: View {
 
     var body: some View {
         Page(title: "Tableau de bord", subtitle: "Une analyse, puis tu décides quoi nettoyer. Rien n'est supprimé sans ton accord.") {
-            Button { Task { await store.fullScan() } } label: {
-                Label(store.fullScanRunning ? "Analyse en cours" : "Analyse complète", systemImage: "sparkle.magnifyingglass")
-            }
-            .buttonStyle(.borderedProminent).controlSize(.large).disabled(store.fullScanRunning)
+            EmptyView()
         } content: {
             ScrollView {
                 VStack(spacing: 14) {
@@ -137,7 +135,7 @@ struct DashboardView: View {
                                 ZStack {
                                     Circle().stroke(Color.primary.opacity(0.08), lineWidth: 12)
                                     Circle().trim(from: 0, to: stats.diskUsedRatio)
-                                        .stroke(stats.diskUsedRatio > 0.9 ? Theme.bad : Theme.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                                        .stroke(Theme.load(stats.diskUsedRatio), style: StrokeStyle(lineWidth: 12, lineCap: .round))
                                         .rotationEffect(.degrees(-90))
                                     VStack(spacing: 0) {
                                         Text("\(Int(stats.diskUsedRatio * 100)) %").font(.system(size: 24, weight: .semibold)).monospacedDigit()
@@ -155,7 +153,7 @@ struct DashboardView: View {
                         VStack(spacing: 14) {
                             tile("À nettoyer", clean.scanned ? FS.fmt(clean.selectedTotal) : "à analyser", "wand.and.stars", Theme.accent, .clean)
                             tile("Sécurité", sec.scanned ? "\(sec.score) sur 100" : "à analyser", "lock.shield",
-                                 !sec.scanned ? .secondary : sec.score >= 85 ? Theme.accent : sec.score >= 60 ? Theme.warn : Theme.bad, .security)
+                                 sec.scanned ? Theme.score(sec.score) : .secondary, .security)
                         }
                         VStack(spacing: 14) {
                             tile("Gros fichiers", big.scanned ? "\(big.files.count) trouvés" : "à analyser", "doc.badge.arrow.up", Theme.accent, .big)
@@ -194,7 +192,7 @@ struct DashboardView: View {
                             }
                         }
                     }
-                }.padding(24)
+                }.padding(.horizontal, 20).padding(.bottom, 20)
             }
         }
     }
@@ -206,7 +204,7 @@ struct DashboardView: View {
                     Image(systemName: icon).font(.title2).foregroundStyle(color).frame(width: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(.callout).foregroundStyle(.secondary)
-                        Text(value).font(.title3.weight(.semibold)).monospacedDigit()
+                        Text(value).font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
@@ -229,35 +227,36 @@ struct DashboardView: View {
 struct CleanView: View {
     @ObservedObject var vm: CleanVM
     @State private var expanded: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirm = false
 
     var body: some View {
-        Page(title: "Nettoyage", subtitle: "Caches, journaux et fichiers temporaires. Les catégories prudentes ne sont jamais cochées d'office.") {
+        Page(title: "Nettoyage", subtitle: "") {
             Button { Task { await vm.scan() } } label: { Label(vm.scanned ? "Relancer l'analyse" : "Analyser", systemImage: "arrow.clockwise") }
-                .controlSize(.large).disabled(vm.scanning)
+                .disabled(vm.scanning)
         } content: {
             if vm.scanning { Busy(text: vm.status.isEmpty ? "Analyse en cours" : vm.status) }
-            else if !vm.scanned { EmptyHint(icon: "wand.and.stars", title: "Prêt à analyser", text: "L'analyse mesure ce qui peut partir sans risque. Tu verras la liste complète avant toute suppression.") }
+            else if !vm.scanned { EmptyHint(icon: "wand.and.stars", title: "Prêt à analyser", text: "L'analyse mesure ce qui peut partir sans risque. Tu verras la liste complète avant toute suppression.", action: "Analyser") { Task { await vm.scan() } } }
             else {
                 VStack(spacing: 0) {
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            FullDiskBanner()
+                    Form {
+                            FullDiskBanner(inForm: true)
                             if let r = vm.lastResult {
-                                Card(padding: 12) {
+                                SwiftUI.Section {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Label("Nettoyage terminé : \(FS.fmt(r.freed)) libérés, \(r.count) élément(s) supprimé(s).", systemImage: "checkmark.circle.fill")
-                                            .font(.headline).foregroundStyle(Theme.accent)
+                                        Label("Nettoyage terminé : \(FS.fmt(r.freed)) libérés, \(plural(r.count, "élément supprimé", "éléments supprimés")).", systemImage: "checkmark.circle.fill")
+                                            .font(.headline).foregroundStyle(Theme.good)
                                         if !r.errors.isEmpty {
-                                            Text("\(r.errors.count) élément(s) refusé(s) par macOS, décoché(s) ci-dessous : \(r.errors.prefix(2).joined(separator: " ; "))")
+                                            Text("\(plural(r.errors.count, "élément refusé", "éléments refusés")) par macOS, à voir ci-dessous : \(r.errors.prefix(2).joined(separator: " ; "))")
                                                 .font(.callout).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
                                         }
                                     }
                                 }
                             }
-                            ForEach($vm.cats) { $cat in category($cat) }
-                        }.padding(24)
-                    }
+                            SwiftUI.Section { ForEach($vm.cats) { $cat in category($cat) } } footer: {
+                                Text("Les catégories « À vérifier » ne sont jamais cochées d'office.").foregroundStyle(.secondary)
+                            }
+                    }.formStyle(.grouped)
                     ActionBar {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Sélection : \(FS.fmt(vm.selectedTotal))").font(.headline).monospacedDigit()
@@ -281,30 +280,29 @@ struct CleanView: View {
     private func category(_ cat: Binding<JunkCategory>) -> some View {
         let c = cat.wrappedValue
         let open = expanded.contains(c.id)
-        return Card(padding: 12) {
-            VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     Toggle("", isOn: Binding(get: { c.allSelected }, set: { v in
                         for i in cat.wrappedValue.items.indices where cat.wrappedValue.items[i].note.isEmpty || !v { cat.wrappedValue.items[i].selected = v }
                     })).labelsHidden().toggleStyle(.checkbox).disabled(c.items.isEmpty)
                     Image(systemName: c.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 26)
                     VStack(alignment: .leading, spacing: 2) {
+                        Text(c.title).font(.headline)
+                        Text(c.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
-                            Text(c.title).font(.headline)
-                            Badge(text: c.safety == .sure ? "Sans risque" : "À vérifier", color: c.safety == .sure ? Theme.accent : Theme.warn)
+                            Badge(text: c.safety == .sure ? "Sans risque" : "À vérifier", color: c.safety == .sure ? Theme.good : Theme.warn)
                             Badge(text: c.mode == .delete ? "Suppression définitive" : "Vers la corbeille")
                             if c.denied { Badge(text: "Accès refusé par macOS", color: Theme.bad) }
-                        }
-                        Text(c.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.top, 2)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(FS.fmt(c.total)).font(.headline).monospacedDigit()
-                        Text("\(c.items.count) élément(s)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(plural(c.items.count, "élément", "éléments"))").font(.caption).foregroundStyle(.secondary)
                     }
-                    Button { if open { expanded.remove(c.id) } else { expanded.insert(c.id) } } label: {
-                        Image(systemName: open ? "chevron.up" : "chevron.down")
-                    }.buttonStyle(.borderless).disabled(c.items.isEmpty)
+                    Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { if open { expanded.remove(c.id) } else { expanded.insert(c.id) } } } label: {
+                        Image(systemName: "chevron.right").rotationEffect(.degrees(open ? 90 : 0)).frame(width: 20, height: 20).contentShape(Rectangle())
+                    }.buttonStyle(.borderless).disabled(c.items.isEmpty).accessibilityLabel(open ? "Replier \(c.title)" : "Voir le détail de \(c.title)")
                 }
                 if open {
                     Divider()
@@ -313,7 +311,6 @@ struct CleanView: View {
                     }
                     if c.items.count > 120 { Text("\(c.items.count - 120) autres éléments plus petits, inclus dans la sélection.").font(.caption).foregroundStyle(.secondary) }
                 }
-            }
         }
     }
 }

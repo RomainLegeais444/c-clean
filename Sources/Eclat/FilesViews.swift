@@ -8,15 +8,19 @@ struct BigFilesView: View {
 
     var body: some View {
         Page(title: "Gros fichiers", subtitle: "Les fichiers les plus lourds de ton dossier personnel, du plus gros au plus petit.") {
-            Picker("Taille minimale", selection: $vm.minMB) {
-                Text("50 Mo").tag(50); Text("100 Mo").tag(100); Text("500 Mo").tag(500); Text("1 Go").tag(1000)
-            }.frame(width: 190)
-            Toggle("Inclure la Bibliothèque", isOn: $vm.includeLibrary)
             if vm.scanning { Button("Arrêter") { vm.stop() } }
-            else { Button { Task { await vm.scan() } } label: { Label("Analyser", systemImage: "arrow.clockwise") }.controlSize(.large) }
+            else { Button { Task { await vm.scan() } } label: { Label("Analyser", systemImage: "arrow.clockwise") }}
         } content: {
+          VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Picker("Taille minimale", selection: $vm.minMB) {
+                    Text("50 Mo").tag(50); Text("100 Mo").tag(100); Text("500 Mo").tag(500); Text("1 Go").tag(1000)
+                }.fixedSize()
+                Toggle("Inclure la Bibliothèque", isOn: $vm.includeLibrary).toggleStyle(.checkbox)
+                Spacer()
+            }.padding(.horizontal, 20).padding(.bottom, 10).disabled(vm.scanning)
             if vm.scanning { Busy(text: "\(vm.seen) éléments parcourus") }
-            else if !vm.scanned { EmptyHint(icon: "doc.badge.arrow.up", title: "Trouve ce qui pèse lourd", text: "Vidéos oubliées, archives, machines virtuelles, modèles d'IA. Tout part à la corbeille, donc récupérable.") }
+            else if !vm.scanned { EmptyHint(icon: "doc.badge.arrow.up", title: "Trouve ce qui pèse lourd", text: "Vidéos oubliées, archives, machines virtuelles, modèles d'IA. Tout part à la corbeille, donc récupérable.", action: "Analyser") { Task { await vm.scan() } } }
             else if vm.files.isEmpty { EmptyHint(icon: "checkmark.circle", title: "Rien au-dessus de ce seuil", text: "Baisse la taille minimale pour voir plus de fichiers.") }
             else {
                 VStack(spacing: 0) {
@@ -34,6 +38,7 @@ struct BigFilesView: View {
                     Button("Annuler", role: .cancel) {}
                 } message: { Text("Les fichiers restent récupérables tant que la corbeille n'est pas vidée.") }
             }
+          }
         }
     }
 }
@@ -73,6 +78,7 @@ final class ExplorerVM: ObservableObject {
 struct ExplorerView: View {
     @StateObject private var vm = ExplorerVM()
     @State private var toTrash: DiskNode?
+    @State private var selected: DiskNode.ID?
 
     var body: some View {
         Page(title: "Explorateur d'espace", subtitle: "Descends dossier par dossier pour voir où part la place.") {
@@ -88,13 +94,13 @@ struct ExplorerView: View {
                         }
                         Spacer()
                         Text(FS.fmt(vm.total)).monospacedDigit().foregroundStyle(.secondary)
-                    }.padding(.horizontal, 24).padding(.vertical, 10)
+                    }.padding(.horizontal, 20).padding(.vertical, 10)
                 }
                 Divider()
                 if vm.loading { Busy(text: "Mesure de \(vm.current.lastPathComponent)") }
                 else if vm.nodes.isEmpty { EmptyHint(icon: "folder", title: "Dossier vide ou illisible", text: "macOS peut bloquer certains dossiers tant que l'accès complet au disque n'est pas accordé.") }
                 else {
-                    List(vm.nodes) { n in
+                    List(vm.nodes, selection: $selected) { n in
                         HStack(spacing: 10) {
                             FileIcon(url: n.url)
                             VStack(alignment: .leading, spacing: 4) {
@@ -108,10 +114,20 @@ struct ExplorerView: View {
                                 .disabled(!Remover.allowed(n.url)).help("Mettre à la corbeille")
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(n.isDir ? Color.secondary : Color.clear)
                         }
-                        .padding(.vertical, 3).contentShape(Rectangle())
-                        .onTapGesture(count: 2) { if n.isDir { Task { await vm.enter(n.url) } } }
-                    }.listStyle(.inset)
-                    Text("Double-clic sur un dossier pour y entrer.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 8)
+                        .padding(.vertical, 3)
+                    }
+                    .listStyle(.inset)
+                    .contextMenu(forSelectionType: DiskNode.ID.self) { ids in
+                        if let n = vm.nodes.first(where: { ids.contains($0.id) }) {
+                            if n.isDir { Button("Ouvrir ici") { Task { await vm.enter(n.url) } } }
+                            Button("Afficher dans le Finder") { FS.reveal(n.url) }
+                            Divider()
+                            Button("Mettre à la corbeille…") { toTrash = n }.disabled(!Remover.allowed(n.url))
+                        }
+                    } primaryAction: { ids in
+                        if let n = vm.nodes.first(where: { ids.contains($0.id) }), n.isDir { Task { await vm.enter(n.url) } }
+                    }
+                    Text("Double-clic sur un dossier pour y entrer.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 8)
                 }
             }
             .task { if vm.nodes.isEmpty { await vm.load() } }
@@ -132,12 +148,12 @@ struct DuplicatesView: View {
     var body: some View {
         Page(title: "Doublons", subtitle: "Fichiers strictement identiques (contenu comparé octet par octet). Le plus ancien est gardé par défaut.") {
             if vm.scanning { Button("Arrêter") { vm.stop() } }
-            else { Button { Task { await vm.scan() } } label: { Label("Chercher", systemImage: "arrow.clockwise") }.controlSize(.large) }
+            else { Button { Task { await vm.scan() } } label: { Label("Chercher", systemImage: "arrow.clockwise") }}
         } content: {
             if vm.scanning { Busy(text: vm.status.isEmpty ? "Recherche en cours" : vm.status) }
             else if !vm.scanned {
                 EmptyHint(icon: "doc.on.doc", title: "Chercher les doublons",
-                          text: "Dossiers analysés : " + vm.roots.map { $0.lastPathComponent }.joined(separator: ", ") + ". Fichiers de plus de 1 Mo.")
+                          text: "Dossiers analysés : " + vm.roots.map { $0.lastPathComponent }.joined(separator: ", ") + ". Fichiers de plus de 1 Mo.", action: "Chercher") { Task { await vm.scan() } }
             }
             else if vm.groups.isEmpty { EmptyHint(icon: "checkmark.circle", title: "Aucun doublon", text: "Aucun fichier identique de plus de 1 Mo dans ces dossiers.") }
             else {
@@ -177,12 +193,12 @@ struct DevView: View {
 
     var body: some View {
         Page(title: "Projets de dev", subtitle: "Dépendances et produits de build régénérables (node_modules, .build, target, environnements Python).") {
-            Button { Task { await vm.scan() } } label: { Label("Analyser", systemImage: "arrow.clockwise") }.controlSize(.large).disabled(vm.scanning)
+            Button { Task { await vm.scan() } } label: { Label("Analyser", systemImage: "arrow.clockwise") }.disabled(vm.scanning)
         } content: {
             if vm.scanning { Busy(text: "Recherche dans tes dossiers de projets") }
             else if !vm.scanned {
                 EmptyHint(icon: "hammer", title: "Alléger les projets endormis",
-                          text: "Dossiers analysés : " + DevPurge.defaultRoots.map { $0.lastPathComponent }.joined(separator: ", ") + ". Les projets non modifiés depuis 30 jours sont cochés d'office.")
+                          text: "Dossiers analysés : " + DevPurge.defaultRoots.map { $0.lastPathComponent }.joined(separator: ", ") + ". Les projets non modifiés depuis 30 jours sont cochés d'office.", action: "Analyser") { Task { await vm.scan() } }
             }
             else if vm.items.isEmpty { EmptyHint(icon: "checkmark.circle", title: "Rien à purger", text: "Aucun dossier de dépendances de plus de 5 Mo.") }
             else {

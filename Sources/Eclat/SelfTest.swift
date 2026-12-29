@@ -60,7 +60,10 @@ enum SelfTest {
         let locked = tmp.appendingPathComponent("interdit")
         try? fm.createDirectory(at: locked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0])
         check("dossier interdit détecté avant l'analyse", !AVScan.canRead(locked) && AVScan.canRead(tmp))
+        // Rendre le dossier lisible avant de l'effacer, sinon il reste et fausse l'autotest suivant.
+        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
         try? fm.removeItem(at: locked)
+        check("dossier interdit effacé", !FS.exists(locked))
         let early = AVScan.Handle(); early.stop()
         check("arrêt avant lancement respecté", AVScan.binary == nil || AVScan.scan(folder: tmp, handle: early).stopped)
 

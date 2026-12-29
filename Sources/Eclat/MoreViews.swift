@@ -29,10 +29,11 @@ struct AppsView: View {
     private var installed: some View {
         HSplitView {
             VStack(spacing: 0) {
-                TextField("Rechercher une appli", text: $query).textFieldStyle(.roundedBorder).padding(10)
                 if vm.loading && vm.apps.isEmpty { Busy(text: "Mesure des applications") }
                 else {
-                    List(filtered) { app in
+                    List(filtered, selection: Binding(get: { vm.selected?.id }, set: { id in
+                        if let app = vm.apps.first(where: { $0.id == id }) { Task { await vm.select(app) } }
+                    })) { app in
                         HStack(spacing: 10) {
                             FileIcon(url: app.url, size: 30)
                             VStack(alignment: .leading, spacing: 1) {
@@ -42,12 +43,10 @@ struct AppsView: View {
                             Spacer()
                             Text(FS.fmt(app.size)).monospacedDigit().foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 2).contentShape(Rectangle())
-                        .listRowBackground(vm.selected?.id == app.id ? Theme.accent.opacity(0.18) : Color.clear)
-                        .onTapGesture { Task { await vm.select(app) } }
+                        .padding(.vertical, 2)
                     }.listStyle(.inset)
                 }
-            }.frame(minWidth: 330)
+            }.frame(minWidth: 330).searchable(text: $query, placement: .toolbar, prompt: "Rechercher une appli")
             Group {
                 if let app = vm.selected { detail(app) }
                 else { EmptyHint(icon: "square.grid.2x2", title: "Choisis une appli", text: "Tu verras tout ce qu'elle a laissé dans ta Bibliothèque avant de décider.") }
@@ -93,11 +92,9 @@ struct AppsView: View {
         VStack(spacing: 0) {
             if vm.loading { Busy(text: "Recherche des restes") }
             else if !vm.orphansScanned {
-                VStack(spacing: 14) {
-                    EmptyHint(icon: "shippingbox", title: "Restes d'applis désinstallées",
-                              text: "Dossiers de la Bibliothèque dont l'appli n'existe plus. Règle prudente : tout éditeur encore présent sur le Mac est ignoré. Rien n'est coché d'office.")
-                    Button("Chercher les restes") { Task { await vm.scanOrphans() } }.controlSize(.large).padding(.bottom, 30)
-                }
+                EmptyHint(icon: "shippingbox", title: "Restes d'applis désinstallées",
+                          text: "Dossiers de la Bibliothèque dont l'appli n'existe plus. Règle prudente : tout éditeur encore présent sur le Mac est ignoré. Rien n'est coché d'office.",
+                          action: "Chercher les restes") { Task { await vm.scanOrphans() } }
             }
             else if vm.orphans.isEmpty { EmptyHint(icon: "checkmark.circle", title: "Aucun reste", text: "Pas de dossier orphelin de plus de 1 Mo.") }
             else {
@@ -126,15 +123,16 @@ struct StartupView: View {
     var body: some View {
         Page(title: "Démarrage", subtitle: "Programmes lancés automatiquement en arrière-plan. Un élément non signé ou dont le programme a disparu mérite un coup d'œil.") {
             Button("Éléments d'ouverture") { openSettings(Pane.loginItems) }
-            Button { Task { await vm.scanStartup() } } label: { Label("Analyser", systemImage: "arrow.clockwise") }.controlSize(.large).disabled(vm.startupScanning)
+            Button { Task { await vm.scanStartup() } } label: { Label("Analyser", systemImage: "arrow.clockwise") }.disabled(vm.startupScanning)
         } content: {
             if vm.startupScanning { Busy(text: "Vérification des signatures") }
-            else if !vm.startupScanned { EmptyHint(icon: "power", title: "Ce qui démarre sans toi", text: "Liste les agents et services installés par tes applis, avec leur éditeur vérifié par signature.") }
+            else if !vm.startupScanned { EmptyHint(icon: "power", title: "Ce qui démarre sans toi", text: "Liste les agents et services installés par tes applis, avec leur éditeur vérifié par signature.", action: "Analyser") { Task { await vm.scanStartup() } } }
             else {
                 VStack(spacing: 0) {
                     List(vm.launchItems) { it in
                         HStack(spacing: 10) {
-                            Circle().fill(it.suspicious ? Theme.warn : Theme.accent).frame(width: 8, height: 8)
+                            Image(systemName: it.suspicious ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(it.suspicious ? Theme.warn : Theme.good)
+                                .accessibilityLabel(it.suspicious ? "À vérifier" : "Rien à signaler")
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 6) {
                                     Text(it.label).lineLimit(1)
@@ -165,9 +163,16 @@ struct StartupView: View {
 
 private struct AVCard: View {
     @ObservedObject var vm: AVScanVM
+    @State private var copied = false
+    static let install = """
+    brew install clamav
+    cp "$(brew --prefix)/etc/clamav/freshclam.conf.sample" "$(brew --prefix)/etc/clamav/freshclam.conf"
+    sed -i '' '/^Example/d' "$(brew --prefix)/etc/clamav/freshclam.conf"
+    freshclam
+    """
 
     var body: some View {
-        Card {
+        Group {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Antivirus à la demande").font(.headline)
@@ -179,7 +184,14 @@ private struct AVCard: View {
                     }
                 }
                 if AVScan.binary == nil {
-                    Text("ClamAV n'est pas installé, donc aucun scan antivirus n'est fait. Dans le Terminal, lance : brew install clamav ; puis cp $(brew --prefix)/etc/clamav/freshclam.conf.sample $(brew --prefix)/etc/clamav/freshclam.conf ; puis sed -i '' '/^Example/d' $(brew --prefix)/etc/clamav/freshclam.conf ; puis freshclam.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("ClamAV, l'antivirus gratuit qu'utilise C Clean, n'est pas installé : aucune analyse n'est faite. Colle ces commandes dans le Terminal (il faut Homebrew).").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top) {
+                        Text(Self.install).font(.caption.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(copied ? "Copié" : "Copier") {
+                            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(Self.install, forType: .string); copied = true
+                        }
+                    }.padding(10).background(.quinary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 } else {
                     Text("Cherche les logiciels malveillants connus dans le dossier Téléchargements. Ce n'est pas une protection en continu.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     signatureLine
@@ -217,59 +229,67 @@ struct SecurityView: View {
     @ObservedObject var vm: SecurityVM
 
     var body: some View {
-        Page(title: "Sécurité", subtitle: "Les protections de macOS, vérifiées une à une. Chaque point renvoie au bon réglage.") {
-            Button { Task { await vm.scan() } } label: { Label("Vérifier", systemImage: "arrow.clockwise") }.controlSize(.large).disabled(vm.scanning)
+        Page(title: "Sécurité", subtitle: "") {
+            Button { Task { await vm.scan() } } label: { Label("Vérifier", systemImage: "arrow.clockwise") }.disabled(vm.scanning)
         } content: {
             if vm.scanning { Busy(text: "Vérification des protections") }
-            else if !vm.scanned { EmptyHint(icon: "lock.shield", title: "Contrôle de sécurité", text: "Chiffrement, pare-feu, verrouillage, partages ouverts, mises à jour, signature des applis.") }
+            else if !vm.scanned { EmptyHint(icon: "lock.shield", title: "Contrôle de sécurité", text: "Chiffrement, pare-feu, verrouillage, partages ouverts, mises à jour, signature des applis.", action: "Vérifier") { Task { await vm.scan() } } }
             else {
-                ScrollView {
-                    VStack(spacing: 10) {
-                        Card {
-                            HStack(spacing: 16) {
-                                Text("\(vm.score)").font(.system(size: 44, weight: .semibold)).monospacedDigit()
-                                    .foregroundStyle(vm.score >= 85 ? Theme.accent : vm.score >= 60 ? Theme.warn : Theme.bad)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Score de sécurité sur 100").font(.headline)
-                                    Text(vm.issues.isEmpty ? "Toutes les protections vérifiées sont en place." : "\(vm.issues.count) point(s) à traiter.").foregroundStyle(.secondary)
-                                }
+                Form {
+                    SwiftUI.Section {
+                        HStack(spacing: 16) {
+                            Gauge(value: Double(vm.score), in: 0...100) { Text("Score") } currentValueLabel: { Text("\(vm.score)").monospacedDigit() }
+                                .gaugeStyle(.accessoryCircularCapacity).tint(Theme.score(vm.score))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Score de sécurité sur 100").font(.headline)
+                                Text(vm.issues.isEmpty ? "Aucun problème trouvé dans les réglages vérifiés." : "\(plural(vm.issues.count, "point", "points")) à traiter.").foregroundStyle(.secondary)
                             }
                         }
-                        ForEach(vm.checks.sorted { $0.status.rawValue == 2 && $1.status.rawValue != 2 || ($0.status == .warn && $1.status == .ok) }) { c in
-                            Card(padding: 12) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: c.status == .ok ? "checkmark.circle.fill" : c.status == .unknown ? "questionmark.circle" : "exclamationmark.triangle.fill")
-                                        .font(.title3).foregroundStyle(Theme.color(c.status))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(c.title).font(.headline)
-                                        Text(c.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                                        if c.status != .ok && !c.advice.isEmpty { Text(c.advice).font(.callout).fixedSize(horizontal: false, vertical: true) }
-                                    }
-                                    Spacer()
-                                    if c.status != .ok, let p = c.pane { Button("Ouvrir le réglage") { openSettings(p) } }
-                                }
-                            }
-                        }
+                    }
+                    group("À traiter", vm.issues.sorted { $0.status == .bad && $1.status != .bad })
+                    group("Impossible à vérifier", vm.checks.filter { $0.status == .unknown })
+                    SwiftUI.Section("Analyses") {
                         AVCard(vm: vm.av)
-                        Card {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Signature des applications installées").font(.headline)
-                                    Spacer()
-                                    Button(vm.sigScanning ? "Vérification en cours" : "Vérifier les applis") { Task { await vm.scanSignatures() } }.disabled(vm.sigScanning)
-                                }
-                                if vm.signatures.isEmpty {
-                                    Text("Repère les applis que macOS n'accepterait pas aujourd'hui (non signées ou non notariées).").font(.callout).foregroundStyle(.secondary)
-                                } else {
-                                    let rejected = vm.signatures.filter { !$0.accepted }
-                                    Text("\(vm.signatures.count) applis vérifiées, \(rejected.count) non validée(s) par Gatekeeper.").foregroundStyle(.secondary)
-                                    ForEach(rejected) { s in
-                                        HStack { FileIcon(url: s.url); Text(s.url.deletingPathExtension().lastPathComponent); Spacer(); Text(s.source).foregroundStyle(Theme.warn); RevealButton(url: s.url) }
-                                    }
-                                }
-                            }
-                        }
-                    }.padding(24)
+                        appSignatures
+                    }
+                    group("En place", vm.checks.filter { $0.status == .ok })
+                }.formStyle(.grouped)
+            }
+        }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ checks: [SecCheck]) -> some View {
+        if !checks.isEmpty { SwiftUI.Section(title) { ForEach(checks) { row($0) } } }
+    }
+
+    private func row(_ c: SecCheck) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: c.status == .ok ? "checkmark.circle.fill" : c.status == .unknown ? "questionmark.circle" : "exclamationmark.triangle.fill")
+                .font(.title3).foregroundStyle(Theme.color(c.status)).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.title)
+                Text(c.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if c.status != .ok && !c.advice.isEmpty { Text(c.advice).font(.callout).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer()
+            if c.status != .ok, let p = c.pane { Button("Ouvrir le réglage") { openSettings(p) } }
+        }
+    }
+
+    private var appSignatures: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Signature des applications installées").font(.headline)
+                Spacer()
+                Button(vm.sigScanning ? "Vérification en cours" : "Vérifier les applis") { Task { await vm.scanSignatures() } }.disabled(vm.sigScanning)
+            }
+            if vm.signatures.isEmpty {
+                Text("Repère les applis que macOS n'accepterait pas aujourd'hui (non signées ou non notariées).").font(.callout).foregroundStyle(.secondary)
+            } else {
+                let rejected = vm.signatures.filter { !$0.accepted }
+                Text("\(plural(vm.signatures.count, "appli vérifiée", "applis vérifiées")), \(plural(rejected.count, "non validée", "non validées")) par macOS.").font(.callout).foregroundStyle(.secondary)
+                ForEach(rejected) { s in
+                    HStack { FileIcon(url: s.url); Text(s.url.deletingPathExtension().lastPathComponent); Spacer(); Text(s.source).foregroundStyle(Theme.warn); RevealButton(url: s.url) }
                 }
             }
         }
@@ -286,7 +306,7 @@ struct MonitorView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     HStack(spacing: 14) {
-                        gauge("Processeur", stats.cpu, "\(Int(stats.cpu * 100)) %")
+                        gauge("Processeur", stats.cpu, "\(ProcessInfo.processInfo.activeProcessorCount) cœurs")
                         gauge("Mémoire", stats.memRatio, "\(FS.fmtMem(stats.memUsed)) sur \(FS.fmtMem(stats.memTotal))")
                         gauge("Disque", stats.diskUsedRatio, "\(FS.fmt(stats.diskFree)) libres")
                     }
@@ -303,10 +323,10 @@ struct MonitorView: View {
                     }
                     Card {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Programmes les plus gourmands").font(.headline)
+                            Text("Programmes les plus gourmands").font(.headline).padding(.bottom, 4)
                             ForEach(stats.top) { p in
                                 HStack {
-                                    Text(p.name).lineLimit(1)
+                                    Text(p.name == "Eclat" ? "C Clean" : p.name).lineLimit(1)
                                     Spacer()
                                     Text(String(format: "%.1f %%", p.cpu)).monospacedDigit().frame(width: 70, alignment: .trailing)
                                     Text(FS.fmtMem(p.mem)).monospacedDigit().foregroundStyle(.secondary).frame(width: 90, alignment: .trailing)
@@ -314,11 +334,11 @@ struct MonitorView: View {
                                         .disabled(NSRunningApplication(processIdentifier: p.id)?.activationPolicy != .regular || p.name.lowercased().contains("claude"))
                                         .help(p.name.lowercased().contains("claude") ? "Claude : ferme-le toi-même pour ne rien perdre" : "Quitter ce programme")
                                 }
-                                Divider()
+                                if p.id != stats.top.last?.id { Divider() }
                             }
                         }
                     }
-                }.padding(24)
+                }.padding(.horizontal, 20).padding(.bottom, 20)
             }
             .onAppear { stats.detailed = true; stats.refresh() }
             .onDisappear { stats.detailed = false }
@@ -329,8 +349,8 @@ struct MonitorView: View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 Text(name).font(.callout).foregroundStyle(.secondary)
-                Text("\(Int(ratio * 100)) %").font(.system(size: 30, weight: .semibold)).monospacedDigit()
-                SizeBar(ratio: ratio, color: ratio > 0.9 ? Theme.bad : ratio > 0.75 ? Theme.warn : Theme.accent)
+                Text("\(Int(ratio * 100)) %").font(.system(size: 30, weight: .semibold)).monospacedDigit().contentTransition(.numericText())
+                SizeBar(ratio: ratio, color: Theme.load(ratio))
                 Text(value).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -364,26 +384,26 @@ struct MaintenanceView: View {
     @State private var results: [String: String] = [:]
 
     var body: some View {
-        Page(title: "Maintenance", subtitle: "Petites réparations du système. Celles marquées administrateur demandent ton mot de passe dans une fenêtre macOS.") { EmptyView() } content: {
-            ScrollView {
-                VStack(spacing: 10) {
+        Page(title: "Maintenance", subtitle: "") { EmptyView() } content: {
+            Form {
+                SwiftUI.Section {
                     ForEach(Self.tasks) { t in
-                        Card(padding: 12) {
-                            HStack(spacing: 12) {
-                                Image(systemName: t.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 28)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) { Text(t.title).font(.headline); if t.admin { Badge(text: "administrateur") } }
-                                    Text(t.detail).font(.callout).foregroundStyle(.secondary)
-                                    if let r = results[t.id] { Text(r).font(.caption).foregroundStyle(r.hasPrefix("Fait") ? Theme.accent : Theme.warn).lineLimit(2) }
-                                }
-                                Spacer()
-                                if running == t.id { ProgressView().controlSize(.small) }
-                                else { Button("Lancer") { run(t) }.disabled(running != nil) }
+                        HStack(spacing: 12) {
+                            Image(systemName: t.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) { Text(t.title); if t.admin { Badge(text: "administrateur") } }
+                                Text(t.detail).font(.callout).foregroundStyle(.secondary)
+                                if let r = results[t.id] { Text(r).font(.caption).foregroundStyle(r.hasPrefix("Fait") ? Theme.good : Theme.warn).lineLimit(2) }
                             }
+                            Spacer()
+                            if running == t.id { ProgressView().controlSize(.small) }
+                            else { Button("Lancer") { run(t) }.disabled(running != nil) }
                         }
                     }
-                }.padding(24)
-            }
+                } footer: {
+                    Text("Les réparations marquées « administrateur » demandent ton mot de passe dans une fenêtre macOS.").foregroundStyle(.secondary)
+                }
+            }.formStyle(.grouped)
         }
     }
 

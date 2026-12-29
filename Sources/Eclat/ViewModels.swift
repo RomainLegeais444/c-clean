@@ -87,7 +87,7 @@ final class BigVM: ObservableObject {
         let r = await Task.detached { Remover.remove(sel, mode: .trash, reason: "Gros fichiers") }.value
         let gone = Set(sel.map { $0.url }.filter { !FS.exists($0) })
         files.removeAll { gone.contains($0.url) }
-        message = "\(r.count) élément(s) à la corbeille, \(FS.fmt(r.freed))" + (r.errors.isEmpty ? "" : ". \(r.errors.count) refus : \(r.errors.first ?? "")")
+        message = "\(plural(r.count, "élément", "éléments")) à la corbeille, \(FS.fmt(r.freed))" + (r.errors.isEmpty ? "" : ". \(r.errors.count) refus : \(r.errors.first ?? "")")
     }
 }
 
@@ -158,7 +158,7 @@ final class DupVM: ObservableObject {
         let r = await Task.detached { Remover.remove(sel, mode: .trash, reason: "Doublons") }.value
         for i in groups.indices { groups[i].files.removeAll { !FS.exists($0.url) } }
         groups.removeAll { $0.files.count < 2 }
-        message = "\(r.count) doublon(s) à la corbeille, \(FS.fmt(r.freed))" + (r.errors.isEmpty ? "" : ". \(r.errors.count) refus")
+        message = "\(plural(r.count, "doublon", "doublons")) à la corbeille, \(FS.fmt(r.freed))" + (r.errors.isEmpty ? "" : ". \(r.errors.count) refus")
     }
 }
 
@@ -199,7 +199,7 @@ final class AppsVM: ObservableObject {
             message = "macOS a refusé de déplacer \(app.name) (droits administrateur). Glisse-la à la corbeille depuis le Finder, les restes sont déjà retirés."
             FS.reveal(app.url)
         } else {
-            message = "\(app.name) désinstallée : \(r.count) élément(s) à la corbeille, \(FS.fmt(r.freed))."
+            message = "\(app.name) désinstallée : \(plural(r.count, "élément", "éléments")) à la corbeille, \(FS.fmt(r.freed))."
             apps.removeAll { $0.id == app.id }
             selected = nil
         }
@@ -216,7 +216,7 @@ final class AppsVM: ObservableObject {
         let sel = orphans.filter { $0.selected }.map { (url: $0.url, size: $0.size) }
         let r = await Task.detached { Remover.remove(sel, mode: .trash, reason: "Restes d'applis désinstallées") }.value
         orphans.removeAll { !FS.exists($0.url) }
-        message = "\(r.count) reste(s) à la corbeille, \(FS.fmt(r.freed))" + (r.errors.isEmpty ? "" : ". \(r.errors.count) refus (accès complet au disque requis)")
+        message = "\(plural(r.count, "reste", "restes")) à la corbeille, \(FS.fmt(r.freed))" + (r.errors.isEmpty ? "" : ". \(r.errors.count) refus (accès complet au disque requis)")
     }
 }
 
@@ -256,15 +256,15 @@ final class AVScanVM: ObservableObject {
     static func text(_ r: AVScan.Result, at date: Date) -> String {
         var parts: [String] = []
         if !r.infected.isEmpty {
-            parts.append("Attention, \(r.infected.count) menace(s) : " + r.infected.prefix(5).joined(separator: " ; ") + ". Rien n'est supprimé, à traiter à la main.")
+            parts.append("Attention, \(plural(r.infected.count, "menace", "menaces")) : " + r.infected.prefix(5).joined(separator: " ; ") + ". Rien n'est supprimé, à traiter à la main.")
         }
         if r.stopped { parts.append("Analyse arrêtée avant la fin : elle ne prouve pas que le dossier est sain.") }
         else if let e = r.error { parts.append(e) }
         else {
             let day = date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "fr_FR")))
-            parts.append("Analyse du \(day) : \(r.scanned) fichier(s) vérifié(s)" + (r.infected.isEmpty ? ", aucun logiciel malveillant connu trouvé." : "."))
+            parts.append("Analyse du \(day) : \(plural(r.scanned, "fichier vérifié", "fichiers vérifiés"))" + (r.infected.isEmpty ? ", aucun logiciel malveillant connu trouvé." : "."))
         }
-        if r.tooBig > 0 { parts.append("\(r.tooBig) fichier(s) de plus de \(AVScan.maxFileMB) Mo non vérifié(s).") }
+        if r.tooBig > 0 { parts.append("\(plural(r.tooBig, "fichier", "fichiers")) de plus de \(AVScan.maxFileMB) Mo sans vérification.") }
         return parts.joined(separator: " ")
     }
 }
