@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/icone.png" width="128" alt="C Clean icon">
+  <img src="docs/presentation-en.png" width="100%" alt="Your Mac, crystal clear. C Clean shows you what clutters your Mac, you choose what goes. A squeegee wipes a fogged window and reveals a snowy mountain.">
+</p>
+
+<p align="center">
+  <img src="docs/icone.png" width="96" alt="C Clean icon">
 </p>
 
 <h1 align="center">C Clean</h1>
@@ -8,11 +12,7 @@
   Clean, sort and protect your Mac. Free, open source, with an AI assistant that runs on your machine.
 </p>
 
-<p align="center">
-  <img src="docs/demo-eclat.gif" width="800" alt="C Clean demo">
-</p>
-
-<p align="center"><a href="docs/demo-eclat.mp4">Product video (22 s, MP4)</a> · <a href="README.fr.md">Version française</a></p>
+<p align="center"><a href="README.fr.md">Version française</a></p>
 
 > The app interface is in French for now.
 

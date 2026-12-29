@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/icone.png" width="128" alt="Icône de C Clean">
+  <img src="docs/presentation.png" width="100%" alt="Ton Mac, en net. C Clean te montre ce qui encombre ton Mac, tu choisis ce qui part. Une raclette essuie une vitre embuée et laisse apparaître une montagne enneigée.">
+</p>
+
+<p align="center">
+  <img src="docs/icone.png" width="96" alt="Icône de C Clean">
 </p>
 
 <h1 align="center">C Clean</h1>
@@ -8,11 +12,7 @@
   Nettoie, range et protège ton Mac. Gratuit, open source, avec une IA qui tourne sur ta machine.
 </p>
 
-<p align="center">
-  <img src="docs/demo-eclat.gif" width="800" alt="Démonstration de C Clean">
-</p>
-
-<p align="center"><a href="docs/demo-eclat.mp4">Vidéo de présentation (22 s, MP4)</a> · <a href="README.md">English version</a></p>
+<p align="center"><a href="README.md">English version</a></p>
 
 *English summary: C Clean is a free, open-source macOS cleaner, disk analyzer and security checker written in SwiftUI, with an assistant powered by Apple's on-device model. The interface is in French. MIT licence.*
 
