@@ -25,7 +25,7 @@ struct MenuLabel: View {
     @ObservedObject var stats: SystemStats
     var body: some View {
         HStack(spacing: 3) {
-            Image(systemName: "sparkle")
+            Image(nsImage: MenuIcon.raclette)
             Text("\(Int(stats.cpu * 100)) %").monospacedDigit()
         }
     }
