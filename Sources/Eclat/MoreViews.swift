@@ -161,24 +161,60 @@ struct StartupView: View {
     }
 }
 
+// MARK: - Antivirus à la demande
+
+private struct AVCard: View {
+    @ObservedObject var vm: AVScanVM
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Antivirus à la demande").font(.headline)
+                    Spacer()
+                    if vm.running {
+                        Button(vm.stopping ? "Arrêt en cours" : "Arrêter") { vm.stop() }.disabled(vm.stopping)
+                    } else if AVScan.binary != nil {
+                        Button("Analyser Téléchargements") { Task { await vm.run() } }.disabled(vm.signatures == nil)
+                    }
+                }
+                if AVScan.binary == nil {
+                    Text("ClamAV n'est pas installé, donc aucun scan antivirus n'est fait. Dans le Terminal, lance : brew install clamav ; puis cp $(brew --prefix)/etc/clamav/freshclam.conf.sample $(brew --prefix)/etc/clamav/freshclam.conf ; puis sed -i '' '/^Example/d' $(brew --prefix)/etc/clamav/freshclam.conf ; puis freshclam.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Cherche les logiciels malveillants connus dans le dossier Téléchargements. Ce n'est pas une protection en continu.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    signatureLine
+                }
+                if let start = vm.startedAt {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Analyse en cours depuis \(Text(start, style: .timer).monospacedDigit()). Elle peut durer plusieurs minutes et continue si tu changes d'écran.")
+                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if !vm.message.isEmpty {
+                    Text(vm.message).font(.callout).foregroundStyle(vm.alert ? Theme.warn : Color.primary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .onAppear { vm.refreshSignatures() }
+    }
+
+    @ViewBuilder private var signatureLine: some View {
+        if let d = vm.signatures {
+            let day = d.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "fr_FR")))
+            Text(vm.signaturesOld ? "Signatures du \(day), trop anciennes : lance freshclam dans le Terminal avant d'analyser." : "Signatures du \(day).")
+                .font(.callout).foregroundStyle(vm.signaturesOld ? Theme.warn : Color.secondary).fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("Signatures absentes : lance freshclam dans le Terminal, puis reviens sur cet écran.")
+                .font(.callout).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 // MARK: - Sécurité
 
 struct SecurityView: View {
     @ObservedObject var vm: SecurityVM
-    @State private var avBusy = false
-    @State private var avMessage = ""
-
-    private func runAV() {
-        avBusy = true; avMessage = "Analyse de Téléchargements en cours"
-        let folder = FS.h("Downloads")
-        Task {
-            let r = await Task.detached { AVScan.scan(folder: folder) }.value
-            avBusy = false
-            if let e = r.error { avMessage = e }
-            else if r.infected.isEmpty { avMessage = "\(r.scanned) fichier(s) analysé(s), aucun logiciel malveillant connu trouvé." }
-            else { avMessage = "Attention, \(r.infected.count) menace(s) : " + r.infected.prefix(5).joined(separator: " ; ") + ". Rien n'est supprimé, à traiter à la main." }
-        }
-    }
 
     var body: some View {
         Page(title: "Sécurité", subtitle: "Les protections de macOS, vérifiées une à une. Chaque point renvoie au bon réglage.") {
@@ -214,23 +250,7 @@ struct SecurityView: View {
                                 }
                             }
                         }
-                        Card {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Antivirus à la demande").font(.headline)
-                                    Spacer()
-                                    if AVScan.binary != nil {
-                                        Button(avBusy ? "Analyse en cours" : "Analyser Téléchargements") { runAV() }.disabled(avBusy)
-                                    }
-                                }
-                                if AVScan.binary == nil {
-                                    Text("ClamAV n'est pas installé, donc aucun scan antivirus n'est fait. Dans le Terminal, lance : brew install clamav ; puis cp $(brew --prefix)/etc/clamav/freshclam.conf.sample $(brew --prefix)/etc/clamav/freshclam.conf ; puis sed -i '' '/^Example/d' $(brew --prefix)/etc/clamav/freshclam.conf ; puis freshclam.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                                } else {
-                                    Text("Cherche les logiciels malveillants connus dans le dossier Téléchargements. Ce n'est pas une protection en continu.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                                }
-                                if !avMessage.isEmpty { Text(avMessage).font(.callout).fixedSize(horizontal: false, vertical: true) }
-                            }
-                        }
+                        AVCard(vm: vm.av)
                         Card {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {

@@ -208,37 +208,102 @@ enum AVScan {
     static let candidates = ["/opt/homebrew/bin/clamscan", "/usr/local/bin/clamscan"]
     static var binary: String? { candidates.first { FileManager.default.isExecutableFile(atPath: $0) } }
 
+    /// Au-delà de cette taille, ClamAV saute le fichier et le compte comme sain : on le dit donc à l'écran.
+    static let maxFileMB = 100
+    /// Au-delà, « rien trouvé » ne vaut plus grand-chose : l'écran prévient.
+    static let maxSignatureAge: TimeInterval = 7 * 86_400
+
     struct Result {
         var scanned = 0
         var infected: [String] = []
+        var tooBig = 0
         var error: String?
+        var stopped = false
     }
 
-    static func scan(folder: URL) -> Result {
+    /// Lien vers le scan en cours, pour l'arrêter depuis l'écran ou à la fermeture de l'appli.
+    final class Handle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var stopped = false
+        var isStopped: Bool { lock.withLock { stopped } }
+        func stop() { lock.withLock { stopped = true; if let p = process, p.isRunning { p.terminate() } } }
+        /// Lance le processus, sauf si l'arrêt a été demandé avant.
+        fileprivate func start(_ p: Process) throws -> Bool {
+            try lock.withLock {
+                if stopped { return false }
+                try p.run(); process = p
+                return true
+            }
+        }
+    }
+
+    /// Date des signatures quotidiennes, lue dans l'en-tête de la base. nil : base absente ou illisible.
+    static func signatureDate() -> Date? {
+        guard let bin = binary else { return nil }
+        let dir = URL(fileURLWithPath: bin).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("var/lib/clamav")
+        return ["daily.cld", "daily.cvd"].compactMap { name -> Date? in
+            guard let h = try? FileHandle(forReadingFrom: dir.appendingPathComponent(name)) else { return nil }
+            defer { try? h.close() }
+            guard let d = try? h.read(upToCount: 512) else { return nil }
+            return headerDate(String(decoding: d, as: UTF8.self))
+        }.max()
+    }
+
+    /// En-tête : « ClamAV-VDB:28 Dec 2026 06-25 +0000:28224:… ».
+    static func headerDate(_ header: String) -> Date? {
+        let parts = header.split(separator: ":", maxSplits: 2)
+        guard parts.count == 3, parts[0] == "ClamAV-VDB" else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "dd MMM yyyy HH-mm Z"
+        return f.date(from: String(parts[1]))
+    }
+
+    static func scan(folder: URL, handle: Handle) -> Result {
         guard let bin = binary else { return Result(error: "ClamAV n'est pas installé.") }
+        // Lire le dossier d'abord : macOS demande l'accès tout de suite, pas après le long chargement des signatures.
+        guard canRead(folder) else {
+            return Result(error: "macOS refuse à C Clean l'accès à ce dossier, rien n'a été analysé. Autorise-le dans Réglages Système, Confidentialité et sécurité, Fichiers et dossiers, puis réessaie.")
+        }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
-        p.arguments = ["--recursive", "--infected", folder.path]
+        p.arguments = ["--recursive", "--infected", "--max-filesize=\(maxFileMB)M", folder.path]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice  // stderr jeté : un flux plein ne bloque pas le scan
-        do { try p.run() } catch { return Result(error: "Lancement impossible : \(error.localizedDescription)") }
+        do { if try !handle.start(p) { return Result(stopped: true) } }
+        catch { return Result(error: "Lancement impossible : \(error.localizedDescription)") }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
+        var r = parse(String(decoding: data, as: UTF8.self), status: p.terminationStatus, exited: p.terminationReason == .exit)
+        if handle.isStopped && p.terminationReason != .exit { r.stopped = true; r.error = nil }
+        else { r.tooBig = countTooBig(folder) }
+        return r
+    }
+
+    /// Code de sortie ClamAV : 0 propre, 1 menace trouvée, 2 erreur. Tué par un signal : pas de résultat propre.
+    static func parse(_ text: String, status: Int32, exited: Bool) -> Result {
         var r = Result()
         for line in text.split(separator: "\n") {
             if line.hasSuffix(" FOUND") { r.infected.append(String(line.dropLast(6))) }
             if line.hasPrefix("Scanned files:") { r.scanned = Int(line.dropFirst("Scanned files:".count).trimmingCharacters(in: .whitespaces)) ?? 0 }
         }
-        // Code de sortie ClamAV : 0 propre, 1 menace trouvée, 2 erreur. Tué par un signal : pas de résultat propre.
-        let failed = "Le scan a échoué (dossier illisible ou base absente). Lance freshclam puis réessaie."
-        if p.terminationReason != .exit { r.error = failed }
-        else if p.terminationStatus != 0 && p.terminationStatus != 1 { r.error = failed }
+        if !exited || (status != 0 && status != 1) {
+            r.error = "L'analyse n'est pas allée au bout (fichier illisible, signatures absentes ou mémoire insuffisante)."
+        }
         return r
     }
-}
 
-private extension AVScan.Result {
-    init(error: String) { self.init(); self.error = error }
+    static func canRead(_ folder: URL) -> Bool {
+        (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil
+    }
+
+    private static func countTooBig(_ folder: URL) -> Int {
+        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
+        var n = 0
+        for case let u as URL in e {
+            if let v = try? u.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true, (v.fileSize ?? 0) > maxFileMB * 1_048_576 { n += 1 }
+        }
+        return n
+    }
 }

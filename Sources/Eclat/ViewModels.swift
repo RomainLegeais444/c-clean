@@ -220,8 +220,58 @@ final class AppsVM: ObservableObject {
     }
 }
 
+/// Analyse antivirus : gardée hors de l'écran, pour continuer quand on change de page.
+@MainActor
+final class AVScanVM: ObservableObject {
+    @Published private(set) var startedAt: Date?
+    @Published private(set) var stopping = false
+    @Published private(set) var message = ""
+    @Published private(set) var alert = false
+    @Published private(set) var signatures: Date?
+
+    private var handle: AVScan.Handle?
+    private var quitObserver: NSObjectProtocol?
+    var running: Bool { startedAt != nil }
+    var signaturesOld: Bool { signatures.map { Date().timeIntervalSince($0) > AVScan.maxSignatureAge } ?? false }
+
+    func refreshSignatures() { signatures = AVScan.signatureDate() }
+
+    func run() async {
+        guard !running else { return }
+        refreshSignatures()
+        guard signatures != nil else { return }
+        let h = AVScan.Handle(), folder = FS.h("Downloads")
+        handle = h; startedAt = Date(); stopping = false; message = ""; alert = false
+        // Quitter l'appli arrête aussi ClamAV, sinon il continuerait seul.
+        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in h.stop() }
+        let r = await Task.detached { AVScan.scan(folder: folder, handle: h) }.value
+        if let o = quitObserver { NotificationCenter.default.removeObserver(o) }
+        quitObserver = nil; handle = nil; startedAt = nil; stopping = false
+        alert = !r.infected.isEmpty || r.error != nil
+        message = Self.text(r, at: Date())
+    }
+
+    func stop() { stopping = true; handle?.stop() }
+
+    static func text(_ r: AVScan.Result, at date: Date) -> String {
+        var parts: [String] = []
+        if !r.infected.isEmpty {
+            parts.append("Attention, \(r.infected.count) menace(s) : " + r.infected.prefix(5).joined(separator: " ; ") + ". Rien n'est supprimé, à traiter à la main.")
+        }
+        if r.stopped { parts.append("Analyse arrêtée avant la fin : elle ne prouve pas que le dossier est sain.") }
+        else if let e = r.error { parts.append(e) }
+        else {
+            let day = date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "fr_FR")))
+            parts.append("Analyse du \(day) : \(r.scanned) fichier(s) vérifié(s)" + (r.infected.isEmpty ? ", aucun logiciel malveillant connu trouvé." : "."))
+        }
+        if r.tooBig > 0 { parts.append("\(r.tooBig) fichier(s) de plus de \(AVScan.maxFileMB) Mo non vérifié(s).") }
+        return parts.joined(separator: " ")
+    }
+}
+
 @MainActor
 final class SecurityVM: ObservableObject {
+    let av = AVScanVM()
     @Published var checks: [SecCheck] = []
     @Published var scanning = false
     @Published var scanned = false

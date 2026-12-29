@@ -49,6 +49,21 @@ enum SelfTest {
         let rest = Remover.remove([(url: tmp.appendingPathComponent("sub"), size: 3_000_000)], mode: .delete, reason: "Autotest")
         check("dossier d'essai vidé", rest.count == 1 && FS.children(tmp).isEmpty)
 
+        print("== Antivirus (lecture des résultats, sans lancer ClamAV)")
+        let clean = AVScan.parse("Scanned files: 12\nInfected files: 0\n", status: 0, exited: true)
+        check("résultat propre", clean.error == nil && clean.infected.isEmpty && clean.scanned == 12)
+        let bad = AVScan.parse("/x/a.txt: Eicar-Test-Signature FOUND\nScanned files: 2\n", status: 1, exited: true)
+        check("menace signalée", bad.error == nil && bad.infected == ["/x/a.txt: Eicar-Test-Signature"])
+        check("scan en erreur jamais annoncé propre", AVScan.parse("", status: 2, exited: true).error != nil)
+        check("scan tué jamais annoncé propre", AVScan.parse("", status: 9, exited: false).error != nil)
+        check("date des signatures lue", AVScan.headerDate("ClamAV-VDB:28 Dec 2026 06-25 +0000:28224:355842:90:x") == Date(timeIntervalSince1970: 1_798_439_100))
+        let locked = tmp.appendingPathComponent("interdit")
+        try? fm.createDirectory(at: locked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0])
+        check("dossier interdit détecté avant l'analyse", !AVScan.canRead(locked) && AVScan.canRead(tmp))
+        try? fm.removeItem(at: locked)
+        let early = AVScan.Handle(); early.stop()
+        check("arrêt avant lancement respecté", AVScan.binary == nil || AVScan.scan(folder: tmp, handle: early).stopped)
+
         print("== Analyses en lecture seule")
         let cats = CleanEngine.scan(running: []) { _ in }
         for cat in cats { print("   \(cat.title) : \(FS.fmt(cat.total)), \(cat.items.count) élément(s)\(cat.denied ? " [accès refusé]" : "")") }
