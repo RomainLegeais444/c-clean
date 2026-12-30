@@ -36,7 +36,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 xattr -cr "$APP"
 # Signature stable si le certificat local « Eclat Dev » existe, sinon signature ad hoc.
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "Eclat Dev"; then
+# Sans -v : un certificat local n'est jamais « valide » pour macOS, -v le cachait et la signature retombait en ad hoc.
+if security find-identity -p codesigning 2>/dev/null | grep -q "Eclat Dev"; then
     codesign --force --deep --sign "Eclat Dev" "$APP"
 else
     codesign --force --deep --sign - "$APP"
